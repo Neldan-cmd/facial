@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reconocimiento Facial IA</title>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .container {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 10px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            font-weight: 700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .video-wrapper {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+            background: #000;
+        }
+
+        video {
+            display: block;
+            border-radius: 20px;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #status {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0,0,0,0.85);
+            padding: 15px 25px;
+            border-radius: 12px;
+            z-index: 10;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        #people-counter {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 12px;
+            z-index: 10;
+            font-size: 16px;
+            font-weight: bold;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .counter-icon {
+            font-size: 24px;
+        }
+
+        .counter-text {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .counter-label {
+            font-size: 11px;
+            opacity: 0.8;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .counter-number {
+            font-size: 28px;
+            font-weight: bold;
+            line-height: 1;
+        }
+
+        .info-panel {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 720px;
+        }
+
+        .info-card {
+            background: rgba(255,255,255,0.95);
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            min-width: 150px;
+            text-align: center;
+        }
+
+        .info-card-title {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .info-card-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .loading {
+            animation: pulse 2s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 Reconocimiento Facial IA</h1>
+            <p>Detección en tiempo real con análisis de expresiones</p>
+        </div>
+        
+        <div class="video-wrapper">
+            <div id="status" class="loading">Cargando modelos de IA...</div>
+            <div id="people-counter">
+                <span class="counter-icon">👥</span>
+                <div class="counter-text">
+                    <span class="counter-label">Personas</span>
+                    <span class="counter-number" id="counter">0</span>
+                </div>
+            </div>
+            <video id="video" width="720" height="560" autoplay muted></video>
+        </div>
+
+        <div class="info-panel">
+            <div class="info-card">
+                <div class="info-card-title">Estado</div>
+                <div class="info-card-value" id="detection-status">Iniciando...</div>
+            </div>
+            <div class="info-card">
+                <div class="info-card-title">FPS Detección</div>
+                <div class="info-card-value" id="fps">0</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const statusDiv = document.getElementById('status');
+        const counterElement = document.getElementById('counter');
+        const detectionStatusElement = document.getElementById('detection-status');
+        const fpsElement = document.getElementById('fps');
+
+        let lastTime = Date.now();
+        let frameCount = 0;
+
+        // Función para acceder a la cámara
+        function startVideo() {
+            navigator.mediaDevices.getUserMedia({ video: { width: 720, height: 560 } })
+                .then(stream => {
+                    video.srcObject = stream;
+                    statusDiv.textContent = '✓ Cámara activa';
+                    statusDiv.classList.remove('loading');
+                    detectionStatusElement.textContent = 'Activo';
+                })
+                .catch(err => {
+                    console.error('Error al acceder a la cámara:', err);
+                    statusDiv.textContent = '✗ Error: No se pudo acceder a la cámara';
+                    statusDiv.style.background = 'rgba(220, 38, 38, 0.85)';
+                    detectionStatusElement.textContent = 'Error';
+                });
+        }
+
+        // Cargar modelos desde GitHub (CDN)
+        async function loadModels() {
+            statusDiv.textContent = 'Cargando modelos de IA... (puede tardar un poco)';
+            
+            const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
+            
+            try {
+                await Promise.all([
+                    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+                    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+                    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+                    faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL),
+                    faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL)
+                ]);
+                
+                statusDiv.textContent = '✓ Modelos cargados - Iniciando cámara...';
+                startVideo();
+            } catch (err) {
+                console.error('Error completo:', err);
+                statusDiv.textContent = '✗ Error al cargar modelos: ' + err.message;
+                statusDiv.style.background = 'rgba(220, 38, 38, 0.85)';
+                detectionStatusElement.textContent = 'Error';
+            }
+        }
+
+        // Función para dibujar texto con fondo mejorado
+        function drawTextWithBackground(ctx, text, x, y, fontSize = 16) {
+            ctx.font = `${fontSize}px Arial`;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            
+            const textMetrics = ctx.measureText(text);
+            const textWidth = textMetrics.width;
+            const textHeight = fontSize;
+            
+            // Fondo negro semi-transparente
+            ctx.fillRect(x - 5, y - textHeight, textWidth + 10, textHeight + 8);
+            
+            // Texto blanco
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(text, x, y);
+        }
+
+        // Actualizar FPS
+        function updateFPS() {
+            frameCount++;
+            const currentTime = Date.now();
+            const elapsed = currentTime - lastTime;
+            
+            if (elapsed >= 1000) {
+                const fps = Math.round((frameCount * 1000) / elapsed);
+                fpsElement.textContent = fps;
+                frameCount = 0;
+                lastTime = currentTime;
+            }
+        }
+
+        // Procesamiento en tiempo real
+        video.addEventListener('play', () => {
+            const canvas = faceapi.createCanvasFromMedia(video);
+            document.querySelector('.video-wrapper').append(canvas);
+            
+            const displaySize = { width: video.width, height: video.height };
+            faceapi.matchDimensions(canvas, displaySize);
+            
+            setInterval(async () => {
+                const detections = await faceapi
+                    .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withFaceExpressions()
+                    .withAgeAndGender();
+                
+                const resizedDetections = faceapi.resizeResults(detections, displaySize);
+                
+                // Actualizar contador de personas
+                const peopleCount = resizedDetections.length;
+                counterElement.textContent = peopleCount;
+                
+                const ctx = canvas.getContext('2d');
+                
+                // Limpiar el canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Dibujar detecciones básicas
+                faceapi.draw.drawDetections(canvas, resizedDetections);
+                faceapi.draw.drawFaceLandmarks(canvas, resizedDetections);
+                
+                // Para cada rostro detectado, mostrar información organizada
+                resizedDetections.forEach((detection, index) => {
+                    const { age, gender, genderProbability, expressions } = detection;
+                    const box = detection.detection.box;
+                    
+                    // Posición inicial debajo de la caja del rostro
+                    let textY = box.bottomLeft.y + 25;
+                    const textX = box.bottomLeft.x;
+                    
+                    // Etiqueta de persona
+                    const personLabel = `Persona ${index + 1}`;
+                    drawTextWithBackground(ctx, personLabel, textX, textY - 5, 16);
+                    textY += 25;
+                    
+                    // 1. EDAD (primera línea)
+                    const ageText = `Edad: ${Math.round(age)} años`;
+                    drawTextWithBackground(ctx, ageText, textX, textY, 18);
+                    textY += 30;
+                    
+                    // 2. GÉNERO (segunda línea)
+                    const genderText = `Género: ${gender === 'male' ? 'Masculino' : 'Femenino'} (${Math.round(genderProbability * 100)}%)`;
+                    drawTextWithBackground(ctx, genderText, textX, textY, 18);
+                    textY += 35;
+                    
+                    // 3. EXPRESIONES (líneas siguientes)
+                    // Obtener la expresión dominante
+                    const expressionEntries = Object.entries(expressions);
+                    const sortedExpressions = expressionEntries.sort((a, b) => b[1] - a[1]);
+                    
+                    // Traducción de expresiones
+                    const expressionNames = {
+                        neutral: 'Neutral',
+                        happy: 'Feliz',
+                        sad: 'Triste',
+                        angry: 'Enojado',
+                        fearful: 'Asustado',
+                        disgusted: 'Disgustado',
+                        surprised: 'Sorprendido'
+                    };
+                    
+                    // Mostrar título de expresiones
+                    drawTextWithBackground(ctx, 'Expresiones:', textX, textY, 16);
+                    textY += 25;
+                    
+                    // Mostrar las 3 expresiones más probables
+                    for (let i = 0; i < 3; i++) {
+                        const [expression, probability] = sortedExpressions[i];
+                        const expressionText = `  ${expressionNames[expression]}: ${Math.round(probability * 100)}%`;
+                        drawTextWithBackground(ctx, expressionText, textX, textY, 14);
+                        textY += 22;
+                    }
+                });
+                
+                updateFPS();
+            }, 100);
+        });
+
+        // Iniciar cuando la página cargue
+        window.addEventListener('load', () => {
+            console.log('Página cargada, iniciando carga de modelos...');
+            loadModels();
+        });
+    </script>
+</body>
+</html>
